@@ -224,13 +224,19 @@ echo "Copying launch script to $LAUNCH_SCRIPT_DST..."
 run_root cat "$RUN_SCRIPT_SRC" | run_as_openclaw tee "$LAUNCH_SCRIPT_DST" >/dev/null
 run_as_openclaw chmod 755 "$LAUNCH_SCRIPT_DST"
 
+# SELinux: append :Z so Podman relabels mounted volumes for container access.
+VOLUME_SELINUX_SUFFIX=""
+if command -v getenforce &>/dev/null && [[ "$(getenforce 2>/dev/null)" == "Enforcing" ]]; then
+  VOLUME_SELINUX_SUFFIX=":Z"
+fi
+
 # Optionally install systemd quadlet for openclaw user (rootless Podman + systemd)
 QUADLET_DIR="$OPENCLAW_HOME/.config/containers/systemd"
 if [[ "$INSTALL_QUADLET" == true && -f "$QUADLET_TEMPLATE" ]]; then
   echo "Installing systemd quadlet for $OPENCLAW_USER..."
   run_as_openclaw mkdir -p "$QUADLET_DIR"
   OPENCLAW_HOME_SED="$(escape_sed_replacement_pipe_delim "$OPENCLAW_HOME")"
-  sed "s|{{OPENCLAW_HOME}}|$OPENCLAW_HOME_SED|g" "$QUADLET_TEMPLATE" | run_as_openclaw tee "$QUADLET_DIR/openclaw.container" >/dev/null
+  sed -e "s|{{OPENCLAW_HOME}}|$OPENCLAW_HOME_SED|g" -e "s|{{VOLUME_SELINUX_SUFFIX}}|$VOLUME_SELINUX_SUFFIX|g" "$QUADLET_TEMPLATE" | run_as_openclaw tee "$QUADLET_DIR/openclaw.container" >/dev/null
   run_as_openclaw chmod 700 "$OPENCLAW_HOME/.config" "$OPENCLAW_HOME/.config/containers" "$QUADLET_DIR" 2>/dev/null || true
   run_as_openclaw chmod 600 "$QUADLET_DIR/openclaw.container" 2>/dev/null || true
   if command -v systemctl &>/dev/null; then
